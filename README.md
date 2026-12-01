@@ -53,7 +53,7 @@ rows = [
 ]
 ```
 
-The sidebar then shows `● crew · 🔕 done` when only the "done" sound is off, `🔕 input` when only "needs input" is off, and a bare `🔕` when everything is muted. The bell comes back on its own after a Herdr restart, and updates on the next agent status change if you edit `rules.json` by hand.
+The sidebar then shows `● crew · 🔕`. The bell comes back on its own after a Herdr restart, and updates on the next agent status change if you edit `rules.json` by hand.
 
 ## Rules file
 
