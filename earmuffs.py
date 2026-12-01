@@ -14,6 +14,7 @@ BUILT_IN_SOUNDS = {'done': ROOT / 'sounds' / 'done.mp3', 'blocked': ROOT / 'soun
 SETTLE_SECONDS = 1
 SIDEBAR_TOKEN = 'earmuffs'
 MUTED_BELL = '\U0001F515'
+BELL_LABELS = {'done': 'done', 'blocked': 'input'}
 LINUX_PLAYERS = [
     ['paplay'],
     ['pw-play'],
@@ -62,10 +63,13 @@ def sound_for(rules, workspace_id, status):
 
 
 def show_bell(rules, workspace_id):
-    """Shows a muted bell in the sidebar (the `$earmuffs` token) when the workspace silences anything."""
+    """Shows a muted bell in the sidebar (the `$earmuffs` token), labeled with which sound is off."""
     statuses = rules.get('workspaces', {}).get(workspace_id, {})
-    if any(statuses.get(status) == 'none' for status in BUILT_IN_SOUNDS):
+    silenced = [status for status in BUILT_IN_SOUNDS if statuses.get(status) == 'none']
+    if len(silenced) == len(BUILT_IN_SOUNDS):
         token = ['--token', '%s=%s' % (SIDEBAR_TOKEN, MUTED_BELL)]
+    elif silenced:
+        token = ['--token', '%s=%s %s' % (SIDEBAR_TOKEN, MUTED_BELL, BELL_LABELS[silenced[0]])]
     else:
         token = ['--clear-token', SIDEBAR_TOKEN]
     herdr('workspace', 'report-metadata', workspace_id, '--source', 'earmuffs', *token)
