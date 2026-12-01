@@ -27,19 +27,33 @@ Focus a workspace and run one of these:
 
 | Action | Effect |
 | --- | --- |
-| `herdr plugin action invoke earmuffs.quiet-done-here` | No "done" sound; "needs input" still plays |
-| `herdr plugin action invoke earmuffs.mute-here` | No sounds at all |
-| `herdr plugin action invoke earmuffs.reset-here` | Back to the default sounds |
+| `herdr plugin action invoke earmuffs.toggle-done-here` | Turn the "done" sound off or back on; "needs input" still plays |
+| `herdr plugin action invoke earmuffs.toggle-mute-here` | Turn all sounds off or back on |
+| `herdr plugin action invoke earmuffs.reset-here` | Remove the rule and go back to the default sounds |
 
-Or bind them to keys in `config.toml`:
+Or bind one to a key in `config.toml`:
 
 ```toml
 [[keys.command]]
 key = "prefix+shift+m"
 type = "plugin_action"
-command = "earmuffs.quiet-done-here"
-description = "earmuffs: no done sound here"
+command = "earmuffs.toggle-done-here"
+description = "earmuffs: toggle done sound here"
 ```
+
+## Sidebar bell
+
+Earmuffs sets a `$earmuffs` token to 🔕 on any workspace that silences a sound. Add it to your spaces sidebar layout to see it:
+
+```toml
+[ui.sidebar.spaces]
+rows = [
+  ["state_icon", "workspace", "$earmuffs"],
+  ["branch", "git_status"],
+]
+```
+
+The sidebar then shows `● crew · 🔕`. The bell comes back on its own after a Herdr restart, and updates on the next agent status change if you edit `rules.json` by hand.
 
 ## Rules file
 

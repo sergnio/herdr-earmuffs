@@ -5,23 +5,26 @@ min_herdr_version = "0.8.0"
 description = "Per-workspace agent sounds: mute or swap the done and needs-input sounds for any workspace."
 platforms = ["macos", "linux"]
 
+[[startup]]
+command = ["python3", "earmuffs.py", "startup"]
+
 [[events]]
 on = "pane.agent_status_changed"
 command = ["python3", "earmuffs.py", "event"]
 
 [[actions]]
-id = "quiet-done-here"
-title = "Earmuffs: no done sound in this workspace"
-description = "Silence finished-agent sounds in the focused workspace; needs-input sounds still play."
+id = "toggle-done-here"
+title = "Earmuffs: toggle done sound in this workspace"
+description = "Silence or restore finished-agent sounds in the focused workspace; needs-input sounds still play."
 contexts = ["workspace"]
-command = ["python3", "earmuffs.py", "quiet-done-here"]
+command = ["python3", "earmuffs.py", "toggle-done-here"]
 
 [[actions]]
-id = "mute-here"
-title = "Earmuffs: mute this workspace"
-description = "Silence all agent sounds in the focused workspace."
+id = "toggle-mute-here"
+title = "Earmuffs: toggle mute for this workspace"
+description = "Silence or restore all agent sounds in the focused workspace."
 contexts = ["workspace"]
-command = ["python3", "earmuffs.py", "mute-here"]
+command = ["python3", "earmuffs.py", "toggle-mute-here"]
 
 [[actions]]
 id = "reset-here"
