@@ -55,17 +55,23 @@ def list_workspaces():
     return herdr('workspace', 'list')['workspaces']
 
 
+def label_of(workspace):
+    """Returns the workspace's name, or '' when it's blank so it never matches a name rule."""
+    label = workspace.get('label') or ''
+    return label if label.strip() else ''
+
+
 def workspace_label(workspaces, workspace_id):
-    """Returns the workspace's current label, or '' when it no longer exists."""
+    """Returns the workspace's current name, or '' when it's unnamed or no longer exists."""
     for workspace in workspaces:
         if workspace['workspace_id'] == workspace_id:
-            return workspace.get('label', '')
+            return label_of(workspace)
     return ''
 
 
 def rule_for(rules, workspace_id, label):
     """Merges the workspace's name rule with its ID rule; the ID rule wins on any status both set."""
-    label_rule = rules.get('labels', {}).get(label, {})
+    label_rule = rules.get('labels', {}).get(label, {}) if label else {}
     return {**label_rule, **rules.get('workspaces', {}).get(workspace_id, {})}
 
 
@@ -162,13 +168,17 @@ def set_statuses(rules, section, key, statuses, choice):
 
 
 def toggle_here(statuses):
-    """Action: silences the statuses for the focused workspace's name, or restores them if already silent."""
+    """Action: silences the statuses for the focused workspace's name (its ID if unnamed), or restores them."""
     workspace_id = os.environ['HERDR_WORKSPACE_ID']
     label = workspace_label(list_workspaces(), workspace_id)
     rules = load_rules()
     silent = all(rule_for(rules, workspace_id, label).get(status) == 'none' for status in statuses)
-    set_statuses(rules, 'workspaces', workspace_id, statuses, None)
-    set_statuses(rules, 'labels', label, statuses, None if silent else 'none')
+    choice = None if silent else 'none'
+    if label:
+        set_statuses(rules, 'workspaces', workspace_id, statuses, None)
+        set_statuses(rules, 'labels', label, statuses, choice)
+    else:
+        set_statuses(rules, 'workspaces', workspace_id, statuses, choice)
     save_rules(rules)
     show_bell(workspace_id, rule_for(rules, workspace_id, label))
 
@@ -179,7 +189,8 @@ def reset_here():
     label = workspace_label(list_workspaces(), workspace_id)
     rules = load_rules()
     rules.get('workspaces', {}).pop(workspace_id, None)
-    rules.get('labels', {}).pop(label, None)
+    if label:
+        rules.get('labels', {}).pop(label, None)
     save_rules(rules)
     show_bell(workspace_id, rule_for(rules, workspace_id, label))
 
@@ -190,7 +201,7 @@ def show_all_bells():
     for workspace in list_workspaces():
         workspace_id = workspace['workspace_id']
         try:
-            show_bell(workspace_id, rule_for(rules, workspace_id, workspace.get('label', '')))
+            show_bell(workspace_id, rule_for(rules, workspace_id, label_of(workspace)))
         except HERDR_ERRORS as error:
             print('earmuffs: could not restore the bell on %s: %s' % (workspace_id, error), file=sys.stderr)
 
