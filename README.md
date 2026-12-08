@@ -55,7 +55,7 @@ rows = [
 ]
 ```
 
-The sidebar then shows `● crew · 🔕`. The bell comes back on its own after a Herdr restart, and updates on the next agent status change if you edit `rules.json` by hand.
+The sidebar then shows `● crew · 🔕`. The bell comes back on its own after a Herdr restart and updates when you create or rename a workspace. If you edit `rules.json` by hand, it updates on the next agent status change.
 
 ## Rules file
 

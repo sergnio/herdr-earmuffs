@@ -12,6 +12,14 @@ command = ["python3", "earmuffs.py", "startup"]
 on = "pane.agent_status_changed"
 command = ["python3", "earmuffs.py", "event"]
 
+[[events]]
+on = "workspace.created"
+command = ["python3", "earmuffs.py", "workspace-named"]
+
+[[events]]
+on = "workspace.renamed"
+command = ["python3", "earmuffs.py", "workspace-named"]
+
 [[actions]]
 id = "toggle-done-here"
 title = "Earmuffs: toggle done sound in this workspace"

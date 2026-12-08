@@ -218,8 +218,16 @@ def show_all_bells():
     show_bells(load_rules(), list_workspaces())
 
 
+def on_workspace_named():
+    """Event hook: refreshes the bell when a workspace is created or renamed, since name rules follow the name."""
+    data = json.loads(os.environ['HERDR_PLUGIN_EVENT_JSON'])['data']
+    workspace_id = data.get('workspace_id') or data['workspace']['workspace_id']
+    show_bells(load_rules(), [w for w in list_workspaces() if w['workspace_id'] == workspace_id])
+
+
 COMMANDS = {
     'event': on_status_changed,
+    'workspace-named': on_workspace_named,
     'startup': show_all_bells,
     'toggle-done-here': lambda: toggle_here(['done']),
     'toggle-mute-here': lambda: toggle_here(['done', 'blocked']),
