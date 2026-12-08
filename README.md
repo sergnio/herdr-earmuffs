@@ -29,7 +29,9 @@ Focus a workspace and run one of these:
 | --- | --- |
 | `herdr plugin action invoke earmuffs.toggle-done-here` | Turn the "done" sound off or back on; "needs input" still plays |
 | `herdr plugin action invoke earmuffs.toggle-mute-here` | Turn all sounds off or back on |
-| `herdr plugin action invoke earmuffs.reset-here` | Remove the rule and go back to the default sounds |
+| `herdr plugin action invoke earmuffs.reset-here` | Remove the rules and go back to the default sounds |
+
+Actions save the rule under the workspace's name, so every open workspace with that name changes too, and a workspace you close and recreate keeps it. A workspace without a name gets a rule for its ID instead.
 
 Or bind one to a key in `config.toml`:
 
@@ -62,19 +64,20 @@ Actions write `rules.json` in the folder printed by `herdr plugin config-dir ear
 ```json
 {
   "defaults": { "done": "default" },
+  "labels": {
+    "crew": { "done": "none", "blocked": "none" }
+  },
   "workspaces": {
-    "wN": { "label": "crew", "done": "none" },
     "wD": { "label": "deep work", "blocked": "~/sounds/important.mp3" }
   }
 }
 ```
 
-- Rules are keyed by workspace ID, so renaming a workspace keeps its rule. `label` is only a reminder for you.
 - Each status takes `"none"`, `"default"` (Herdr's own sound), or a path to an audio file.
 - `done` is an agent finishing; `blocked` is an agent needing input.
-- `labels` holds rules keyed by workspace name, e.g. `"labels": { "crew": { "done": "none", "blocked": "none" } }`, so they survive closing and recreating the workspace. A workspace uses both its name rule and its ID rule; the ID rule wins on any status both set.
-- The toggle and reset actions write name rules.
-- `defaults` applies to every workspace without its own rule.
+- `labels` holds rules keyed by workspace name. They apply to every workspace with that name and follow the current name, so renaming a workspace drops its old name rule.
+- `workspaces` holds rules keyed by workspace ID, which survive renames but not closing the workspace. `label` inside one is only a reminder for you.
+- Each status is decided on its own: the ID rule wins, then the name rule, then `defaults`, then Herdr's own sound.
 - Find workspace IDs with `herdr workspace list`.
 
 ## When sounds play
