@@ -14,6 +14,7 @@ BUILT_IN_SOUNDS = {'done': ROOT / 'sounds' / 'done.mp3', 'blocked': ROOT / 'soun
 SETTLE_SECONDS = 1
 SIDEBAR_TOKEN = 'earmuffs'
 MUTED_BELL = '\U0001F515'
+HERDR_ERRORS = (OSError, subprocess.SubprocessError)
 LINUX_PLAYERS = [
     ['paplay'],
     ['pw-play'],
@@ -49,23 +50,28 @@ def save_rules(rules):
     rules_path().write_text(json.dumps(rules, indent=2) + '\n')
 
 
-def workspace_label(workspace_id):
+def list_workspaces():
+    """Returns Herdr's live workspaces; each handler asks once and reuses the list."""
+    return herdr('workspace', 'list')['workspaces']
+
+
+def workspace_label(workspaces, workspace_id):
     """Returns the workspace's current label, or '' when it no longer exists."""
-    for workspace in herdr('workspace', 'list')['workspaces']:
+    for workspace in workspaces:
         if workspace['workspace_id'] == workspace_id:
             return workspace.get('label', '')
     return ''
 
 
-def rule_for(rules, workspace_id):
+def rule_for(rules, workspace_id, label):
     """Merges the workspace's name rule with its ID rule; the ID rule wins on any status both set."""
-    label_rule = rules.get('labels', {}).get(workspace_label(workspace_id), {}) if rules.get('labels') else {}
+    label_rule = rules.get('labels', {}).get(label, {})
     return {**label_rule, **rules.get('workspaces', {}).get(workspace_id, {})}
 
 
-def sound_for(rules, workspace_id, status):
-    """Returns the sound file for a workspace and status, or None when it should stay quiet."""
-    choice = rule_for(rules, workspace_id).get(status)
+def sound_for(rules, rule, status):
+    """Returns the sound file for a status under a workspace's rule, or None when it should stay quiet."""
+    choice = rule.get(status)
     if choice is None:
         choice = rules.get('defaults', {}).get(status, 'default')
     if choice == 'none':
@@ -75,19 +81,18 @@ def sound_for(rules, workspace_id, status):
     return Path(choice).expanduser()
 
 
-def show_bell(rules, workspace_id):
-    """Shows a muted bell in the sidebar (the `$earmuffs` token) when the workspace silences anything."""
-    statuses = rule_for(rules, workspace_id)
-    if any(statuses.get(status) == 'none' for status in BUILT_IN_SOUNDS):
+def show_bell(workspace_id, rule):
+    """Shows a muted bell in the sidebar (the `$earmuffs` token) when the workspace's rule silences anything."""
+    if any(rule.get(status) == 'none' for status in BUILT_IN_SOUNDS):
         token = ['--token', '%s=%s' % (SIDEBAR_TOKEN, MUTED_BELL)]
     else:
         token = ['--clear-token', SIDEBAR_TOKEN]
     herdr('workspace', 'report-metadata', workspace_id, '--source', 'earmuffs', *token)
 
 
-def is_on_screen(tab_id):
+def is_on_screen(workspaces, tab_id):
     """True when the tab is the active tab of the focused workspace, matching Herdr's own rule."""
-    for workspace in herdr('workspace', 'list')['workspaces']:
+    for workspace in workspaces:
         if workspace.get('focused'):
             return workspace.get('active_tab_id') == tab_id
     return False
@@ -115,37 +120,39 @@ def on_status_changed():
     """Event hook: plays the configured sound when an agent finishes or needs input."""
     event = json.loads(os.environ['HERDR_PLUGIN_EVENT_JSON'])['data']
     status = event.get('agent_status')
-    rules = load_rules()
+    workspace_id = event['workspace_id']
+    if status in BUILT_IN_SOUNDS:
+        time.sleep(SETTLE_SECONDS)
     try:
-        show_bell(rules, event['workspace_id'])
-    except (OSError, subprocess.SubprocessError) as error:
+        workspaces = list_workspaces()
+    except HERDR_ERRORS as error:
+        print('earmuffs: could not list workspaces, skipping this event: %s' % error, file=sys.stderr)
+        return
+    rules = load_rules()
+    rule = rule_for(rules, workspace_id, workspace_label(workspaces, workspace_id))
+    try:
+        show_bell(workspace_id, rule)
+    except HERDR_ERRORS as error:
         print('earmuffs: could not update the sidebar bell: %s' % error, file=sys.stderr)
     if status not in BUILT_IN_SOUNDS or os.environ.get('HERDR_DISABLE_SOUND'):
         return
-    sound = sound_for(rules, event['workspace_id'], status)
+    sound = sound_for(rules, rule, status)
     if sound is None:
         return
-    time.sleep(SETTLE_SECONDS)
     pane = herdr('pane', 'get', event['pane_id'])['pane']
     if pane.get('agent_status') != status:
         return
-    if status == 'done' and is_on_screen(pane['tab_id']):
+    if status == 'done' and is_on_screen(workspaces, pane['tab_id']):
         return
     play(sound)
-
-
-def focused_label():
-    """Returns the focused workspace's label from the action context, asking Herdr if it's missing."""
-    context = json.loads(os.environ.get('HERDR_PLUGIN_CONTEXT_JSON', '{}'))
-    return context.get('workspace_label') or workspace_label(os.environ['HERDR_WORKSPACE_ID'])
 
 
 def toggle_here(statuses):
     """Action: silences the statuses for the focused workspace's name, or restores them if already silent."""
     workspace_id = os.environ['HERDR_WORKSPACE_ID']
-    label = focused_label()
+    label = workspace_label(list_workspaces(), workspace_id)
     rules = load_rules()
-    silent = all(rule_for(rules, workspace_id).get(status) == 'none' for status in statuses)
+    silent = all(rule_for(rules, workspace_id, label).get(status) == 'none' for status in statuses)
     rules.get('workspaces', {}).pop(workspace_id, None)
     labels = rules.setdefault('labels', {})
     rule = labels.setdefault(label, {})
@@ -157,26 +164,29 @@ def toggle_here(statuses):
     if not rule:
         labels.pop(label)
     save_rules(rules)
-    show_bell(rules, workspace_id)
+    show_bell(workspace_id, rule_for(rules, workspace_id, label))
 
 
 def reset_here():
     """Action: removes the focused workspace's name and ID rules so it uses the default sounds."""
     workspace_id = os.environ['HERDR_WORKSPACE_ID']
-    label = focused_label()
+    label = workspace_label(list_workspaces(), workspace_id)
     rules = load_rules()
     rules.get('workspaces', {}).pop(workspace_id, None)
     rules.get('labels', {}).pop(label, None)
     save_rules(rules)
-    show_bell(rules, workspace_id)
+    show_bell(workspace_id, rule_for(rules, workspace_id, label))
 
 
 def show_all_bells():
     """Startup hook: restores the sidebar bells, which Herdr doesn't keep across restarts."""
     rules = load_rules()
-    live = {workspace['workspace_id'] for workspace in herdr('workspace', 'list')['workspaces']}
-    for workspace_id in live:
-        show_bell(rules, workspace_id)
+    for workspace in list_workspaces():
+        workspace_id = workspace['workspace_id']
+        try:
+            show_bell(workspace_id, rule_for(rules, workspace_id, workspace.get('label', '')))
+        except HERDR_ERRORS as error:
+            print('earmuffs: could not restore the bell on %s: %s' % (workspace_id, error), file=sys.stderr)
 
 
 COMMANDS = {
