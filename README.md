@@ -72,6 +72,8 @@ Actions write `rules.json` in the folder printed by `herdr plugin config-dir ear
 - Rules are keyed by workspace ID, so renaming a workspace keeps its rule. `label` is only a reminder for you.
 - Each status takes `"none"`, `"default"` (Herdr's own sound), or a path to an audio file.
 - `done` is an agent finishing; `blocked` is an agent needing input.
+- `labels` holds rules keyed by workspace name, e.g. `"labels": { "crew": { "done": "none", "blocked": "none" } }`, so they survive closing and recreating the workspace. A workspace uses both its name rule and its ID rule; the ID rule wins on any status both set.
+- The toggle and reset actions write name rules.
 - `defaults` applies to every workspace without its own rule.
 - Find workspace IDs with `herdr workspace list`.
 
