@@ -147,22 +147,28 @@ def on_status_changed():
     play(sound)
 
 
+def set_statuses(rules, section, key, statuses, choice):
+    """Sets the statuses in one rule, or clears them when choice is None, dropping rules left with no status."""
+    rule = rules.setdefault(section, {}).setdefault(key, {})
+    for status in statuses:
+        if choice is None:
+            rule.pop(status, None)
+        else:
+            rule[status] = choice
+    if not any(status in rule for status in BUILT_IN_SOUNDS):
+        rules[section].pop(key)
+    if not rules[section]:
+        rules.pop(section)
+
+
 def toggle_here(statuses):
     """Action: silences the statuses for the focused workspace's name, or restores them if already silent."""
     workspace_id = os.environ['HERDR_WORKSPACE_ID']
     label = workspace_label(list_workspaces(), workspace_id)
     rules = load_rules()
     silent = all(rule_for(rules, workspace_id, label).get(status) == 'none' for status in statuses)
-    rules.get('workspaces', {}).pop(workspace_id, None)
-    labels = rules.setdefault('labels', {})
-    rule = labels.setdefault(label, {})
-    for status in statuses:
-        if silent:
-            rule.pop(status, None)
-        else:
-            rule[status] = 'none'
-    if not rule:
-        labels.pop(label)
+    set_statuses(rules, 'workspaces', workspace_id, statuses, None)
+    set_statuses(rules, 'labels', label, statuses, None if silent else 'none')
     save_rules(rules)
     show_bell(workspace_id, rule_for(rules, workspace_id, label))
 
