@@ -222,7 +222,12 @@ def on_workspace_named():
     """Event hook: refreshes the bell when a workspace is created or renamed, since name rules follow the name."""
     data = json.loads(os.environ['HERDR_PLUGIN_EVENT_JSON'])['data']
     workspace_id = data.get('workspace_id') or data['workspace']['workspace_id']
-    show_bells(load_rules(), [w for w in list_workspaces() if w['workspace_id'] == workspace_id])
+    try:
+        workspaces = list_workspaces()
+    except HERDR_ERRORS as error:
+        print('earmuffs: could not list workspaces, skipping this event: %s' % error, file=sys.stderr)
+        return
+    show_bells(load_rules(), [w for w in workspaces if w['workspace_id'] == workspace_id])
 
 
 COMMANDS = {
