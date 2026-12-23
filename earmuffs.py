@@ -138,11 +138,16 @@ def play(sound):
         sys.exit('earmuffs: no audio player could play %s' % sound)
 
 
+def runs_dir():
+    """Returns the folder holding one start time per running agent, creating it if needed."""
+    path = Path(os.environ.get('HERDR_PLUGIN_STATE_DIR', ROOT)) / 'runs'
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def run_file(pane_id):
     """Returns the file whose contents say when the pane's current run started."""
-    runs_dir = Path(os.environ.get('HERDR_PLUGIN_STATE_DIR', ROOT)) / 'runs'
-    runs_dir.mkdir(parents=True, exist_ok=True)
-    return runs_dir / pane_id.replace(':', '_')
+    return runs_dir() / pane_id.replace(':', '_')
 
 
 def start_run(pane_id):
@@ -172,7 +177,7 @@ def notify(status, label, pane):
     body = '%s - %s' % (label, task) if label else task
     if sys.platform == 'darwin':
         script = 'on run {body, heading}\ndisplay notification body with title heading\nend run'
-        command = ['osascript', '-e', script, body, title]
+        command = ['osascript', '-e', script, '--', body, title]
     else:
         command = ['notify-send', '--', title, body]
     subprocess.run(command, capture_output=True, check=True, timeout=8)
@@ -187,7 +192,7 @@ def on_status_changed():
     minutes = 0
     if status == 'working':
         start_run(pane_id)
-    elif status in ('done', 'idle', 'blocked'):
+    elif status in ('done', 'idle', 'blocked', 'unknown'):
         time.sleep(SETTLE_SECONDS)
         try:
             pane = herdr('pane', 'get', pane_id)['pane']
@@ -270,8 +275,10 @@ def reset_here():
     show_bells(rules, sharing_rules(workspaces, workspace_id, label))
 
 
-def show_all_bells():
-    """Startup hook: restores the sidebar bells, which Herdr doesn't keep across restarts."""
+def on_startup():
+    """Startup hook: drops runs cut off by the restart and restores the sidebar bells, which Herdr doesn't keep."""
+    for path in runs_dir().iterdir():
+        path.unlink(missing_ok=True)
     show_bells(load_rules(), list_workspaces())
 
 
@@ -290,7 +297,7 @@ def on_workspace_named():
 COMMANDS = {
     'event': on_status_changed,
     'workspace-named': on_workspace_named,
-    'startup': show_all_bells,
+    'startup': on_startup,
     'toggle-done-here': lambda: toggle_here(['done']),
     'toggle-mute-here': lambda: toggle_here(['done', 'blocked']),
     'reset-here': reset_here,
