@@ -138,20 +138,79 @@ def play(sound):
         sys.exit('earmuffs: no audio player could play %s' % sound)
 
 
+def runs_dir():
+    """Returns the folder holding one start time per running agent, creating it if needed."""
+    path = Path(os.environ.get('HERDR_PLUGIN_STATE_DIR', ROOT)) / 'runs'
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def run_file(pane_id):
+    """Returns the file whose contents say when the pane's current run started."""
+    return runs_dir() / pane_id.replace(':', '_')
+
+
+def start_run(pane_id):
+    """Records when a run starts; resuming after "needs input" keeps the original start."""
+    try:
+        with run_file(pane_id).open('x') as file:
+            file.write(str(time.time()))
+    except FileExistsError:
+        pass
+
+
+def finish_run(pane_id):
+    """Ends the pane's run and returns its length in minutes, or 0 when its start wasn't seen."""
+    path = run_file(pane_id)
+    try:
+        started = float(path.read_text())
+    except (FileNotFoundError, ValueError):
+        started = time.time()
+    path.unlink(missing_ok=True)
+    return (time.time() - started) / 60
+
+
+def notify(status, label, pane):
+    """Shows a desktop notification naming the agent and its workspace."""
+    title = 'Agent needs input' if status == 'blocked' else 'Agent finished'
+    task = pane.get('terminal_title_stripped') or pane.get('agent') or 'agent'
+    body = '%s - %s' % (label, task) if label else task
+    if sys.platform == 'darwin':
+        script = 'on run {body, heading}\ndisplay notification body with title heading\nend run'
+        command = ['osascript', '-e', script, '--', body, title]
+    else:
+        command = ['notify-send', '--', title, body]
+    subprocess.run(command, capture_output=True, check=True, timeout=8)
+
+
 def on_status_changed():
     """Event hook: plays the configured sound when an agent finishes or needs input."""
     event = json.loads(os.environ['HERDR_PLUGIN_EVENT_JSON'])['data']
     status = event.get('agent_status')
     workspace_id = event['workspace_id']
-    if status in BUILT_IN_SOUNDS:
+    pane_id = event['pane_id']
+    minutes = 0
+    if status == 'working':
+        start_run(pane_id)
+    elif status in ('done', 'idle', 'blocked', 'unknown'):
         time.sleep(SETTLE_SECONDS)
+        try:
+            pane = herdr('pane', 'get', pane_id)['pane']
+        except HERDR_ERRORS as error:
+            print('earmuffs: could not read pane %s, skipping this event: %s' % (pane_id, error), file=sys.stderr)
+            return
+        if pane.get('agent_status') != status:
+            return
+        if status != 'blocked':
+            minutes = finish_run(pane_id)
     try:
         workspaces = list_workspaces()
     except HERDR_ERRORS as error:
         print('earmuffs: could not list workspaces, skipping this event: %s' % error, file=sys.stderr)
         return
     rules = load_rules()
-    rule = rule_for(rules, workspace_id, workspace_label(workspaces, workspace_id))
+    label = workspace_label(workspaces, workspace_id)
+    rule = rule_for(rules, workspace_id, label)
     try:
         show_bell(workspace_id, rule)
     except HERDR_ERRORS as error:
@@ -161,11 +220,14 @@ def on_status_changed():
     sound = sound_for(rules, rule, status)
     if sound is None:
         return
-    pane = herdr('pane', 'get', event['pane_id'])['pane']
-    if pane.get('agent_status') != status:
-        return
     if status == 'done' and is_on_screen(workspaces, pane['tab_id']):
         return
+    long_enough = status == 'blocked' or minutes >= rules.get('notify_done_after_minutes', 0)
+    if rules.get('notifications') and long_enough:
+        try:
+            notify(status, label, pane)
+        except HERDR_ERRORS as error:
+            print('earmuffs: could not show a notification: %s' % error, file=sys.stderr)
     play(sound)
 
 
@@ -213,8 +275,10 @@ def reset_here():
     show_bells(rules, sharing_rules(workspaces, workspace_id, label))
 
 
-def show_all_bells():
-    """Startup hook: restores the sidebar bells, which Herdr doesn't keep across restarts."""
+def on_startup():
+    """Startup hook: drops runs cut off by the restart and restores the sidebar bells, which Herdr doesn't keep."""
+    for path in runs_dir().iterdir():
+        path.unlink(missing_ok=True)
     show_bells(load_rules(), list_workspaces())
 
 
@@ -233,7 +297,7 @@ def on_workspace_named():
 COMMANDS = {
     'event': on_status_changed,
     'workspace-named': on_workspace_named,
-    'startup': show_all_bells,
+    'startup': on_startup,
     'toggle-done-here': lambda: toggle_here(['done']),
     'toggle-mute-here': lambda: toggle_here(['done', 'blocked']),
     'reset-here': reset_here,

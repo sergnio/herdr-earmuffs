@@ -80,6 +80,19 @@ Actions write `rules.json` in the folder printed by `herdr plugin config-dir ear
 - Each status is decided on its own: the ID rule wins, then the name rule, then `defaults`, then Herdr's own sound.
 - Find workspace IDs with `herdr workspace list`.
 
+## Desktop notifications
+
+Add `"notifications": true` at the top level of `rules.json` to also get a desktop notification whenever a sound plays. A silenced status sends no notification either. macOS uses `osascript`; Linux uses `notify-send`.
+
+Add `"notify_done_after_minutes": 15` to skip "finished" notifications for shorter runs. Sounds and "needs input" notifications are unaffected. Time spent waiting for your input counts toward the run.
+
+Turn off Herdr's own notifications, which ignore these rules, in `config.toml`:
+
+```toml
+[ui.toast]
+delivery = "off"
+```
+
 ## When sounds play
 
 Earmuffs follows Herdr's own rules:
